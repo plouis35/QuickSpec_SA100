@@ -95,6 +95,7 @@ def read_fits(path: ImagePath, compressed: bool = False) -> ImageArray:
     try:
         with opener(image_path, "rb") as source:
             header = _read_fits_header(source, image_path)
+            logger.info(header)
             if header.get("SIMPLE") != "T":
                 raise ValueError("Only standard primary-HDU FITS images are supported.")
 
@@ -231,6 +232,7 @@ def _read_fits_header(source: BinaryIO, path: Path) -> FitsHeader:
                 break
             if keyword and card[8:10] == "= ":
                 header[keyword] = _parse_fits_value(card[10:])
+                
     return header
 
 

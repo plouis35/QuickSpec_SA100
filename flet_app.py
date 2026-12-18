@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import platform, sys
 import asyncio
 import logging
 from pathlib import Path
@@ -111,6 +112,11 @@ class FletLogHandler(logging.Handler):
 
     def emit(self, record: logging.LogRecord) -> None:
         self.on_record(record)
+
+def show_versions() -> None:
+    """Log platform and key package versions at startup."""
+    logger.info(f"platform = {platform.system()}, release = {platform.release()}")
+    logger.info(f"python = {sys.version}")
 
 
 def image_point_from_local(
@@ -248,6 +254,7 @@ class QuickSpecFletApp:
         page.add(ft.SafeArea(expand=True, content=self.tabs))
         logger.info("Interface prête — paramètres actifs : %s", self.parameters)
         self._log_calibration()
+        show_versions()
         return self.tabs
 
     def _build_image_tab(self) -> ft.Control:
@@ -277,7 +284,7 @@ class QuickSpecFletApp:
             constrained=True,
         )
         self.rectified_checkbox = ft.Checkbox(
-            label="Image transformée", value=False, on_change=self._on_rectified_toggle
+            label="Image rectifiée", value=False, on_change=self._on_rectified_toggle
         )
         low, high = self.cut_positions
         self.cut_slider = ft.RangeSlider(
@@ -336,7 +343,7 @@ class QuickSpecFletApp:
         )
 
     def _build_spectrum_tab(self) -> ft.Control:
-        """Onglet Spectre : le graphe est re-rendu à la taille mesurée de son conteneur."""
+        """Onglet Spectre : le graphe est re-affiché à la taille mesurée de son conteneur."""
         self.spectrum_status = ft.Text(
             "Sélectionne trois points sur l’image pour extraire le spectre.", size=13
         )
@@ -771,7 +778,7 @@ class QuickSpecFletApp:
         return f"{low:.1f} – {high:.2f} %"
 
     def _stretch_limits(self) -> tuple[float, float] | None:
-        """Niveaux noir/blanc de l'image d'origine, communs à l'image transformée.
+        """Niveaux noir/blanc de l'image d'origine, communs à l'image rectifiée.
 
         Ils viennent des curseurs (percentiles de l'image d'origine). Sans bornes communes,
         les coins noirs ajoutés par la rotation faussent le contraste et l'image transformée
@@ -974,7 +981,7 @@ class QuickSpecFletApp:
         self._set_show_rectified(True)
         self._refresh_image_controls()
         self._show_image_status(
-            "Spectre extrait (image transformée, bandes spectre en rouge et ciel en bleu). "
+            "Spectre extrait (image rectifiée, bandes spectre en rouge et ciel en bleu). "
             "Sélectionne à nouveau pour recommencer."
         )
         if navigate_to_spectrum and self.page and self.tabs:
