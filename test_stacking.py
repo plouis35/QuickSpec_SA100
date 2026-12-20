@@ -1,4 +1,4 @@
-"""Tests des masters (offset, dark, flat), du recalage scipy et de la somme d'images."""
+"""Tests for masters (offset, dark, flat), scipy registration and image stacking."""
 
 import tempfile
 import unittest
@@ -15,14 +15,14 @@ from spectra_processing import strip_rows
 
 
 def save_gray16(path: Path, data: np.ndarray) -> Path:
-    """Écrit un PNG 16 bits en niveaux de gris (lu tel quel, sans binning)."""
+    """Write a 16-bit grayscale PNG (read as is, without binning)."""
     PillowImage.fromarray(np.asarray(data, dtype=np.uint16)).save(path)
     return path
 
 
 def star_field(height: int = 160, width: int = 240, dy: float = 0.0, dx: float = 0.0,
                noise: float = 3.0, seed: int = 0) -> np.ndarray:
-    """Champ d'étoiles gaussiennes (positions fixes), décalé de (dy, dx), avec bruit."""
+    """Field of Gaussian stars (fixed positions), shifted by (dy, dx), with noise."""
     rng = np.random.default_rng(42)
     yy, xx = np.mgrid[:height, :width]
     image = np.full((height, width), 200.0)
@@ -33,7 +33,7 @@ def star_field(height: int = 160, width: int = 240, dy: float = 0.0, dx: float =
 
 
 class MasterLookupTests(unittest.TestCase):
-    """Recherche des fichiers master par nom, avec ou sans extension."""
+    """Master file lookup by name, with or without extension."""
 
     def setUp(self) -> None:
         self.temp = tempfile.TemporaryDirectory()
@@ -69,7 +69,7 @@ class MasterLookupTests(unittest.TestCase):
         self.assertIsNone(masters["offset"])
         self.assertIsNone(masters["flat"])
         np.testing.assert_array_equal(masters["dark"], np.full((4, 4), 5, dtype=np.float32))
-        self.assertEqual(sum("introuvable" in line for line in logs.output), 2)
+        self.assertEqual(sum("not found" in line for line in logs.output), 2)
 
     def test_empty_name_disables_without_warning(self) -> None:
         with self.assertNoLogs("calibration", "WARNING"):
@@ -84,7 +84,7 @@ class MasterLookupTests(unittest.TestCase):
 
 
 class StackTests(unittest.TestCase):
-    """Correction image par image, recalage et somme."""
+    """Frame-by-frame correction, registration and sum."""
 
     def setUp(self) -> None:
         self.temp = tempfile.TemporaryDirectory()
@@ -92,7 +92,7 @@ class StackTests(unittest.TestCase):
         self.directory = Path(self.temp.name)
 
     def test_each_frame_is_corrected_before_the_sum(self) -> None:
-        """somme = Σ (image − offset − dark) / flat normalisé, pas (Σ image − offset − dark)."""
+        """sum = Σ (image − offset − dark) / normalized flat, not (Σ image − offset − dark)."""
         rng = np.random.default_rng(0)
         frames = [rng.integers(1000, 2000, (12, 16)) for _ in range(3)]
         offset = np.full((12, 16), 100.0)
@@ -113,7 +113,7 @@ class StackTests(unittest.TestCase):
             result = processor.load_stack([path], offset=np.ones((4, 4)), dark=np.full((10, 10), 5))
         np.testing.assert_allclose(result, 45.0)
         self.assertEqual(processor.applied_corrections, ["dark"])
-        self.assertTrue(any("offset ignoré" in line for line in logs.output))
+        self.assertTrue(any("offset ignored" in line for line in logs.output))
 
     def test_frames_of_different_size_are_rejected(self) -> None:
         first = save_gray16(self.directory / "a.png", np.zeros((10, 10)))
@@ -122,7 +122,7 @@ class StackTests(unittest.TestCase):
             Image().load_stack([first, second])
 
     def test_shifted_frames_are_registered_on_the_first(self) -> None:
-        """Trois champs décalés (sous-pixel compris) se recalent à moins de 0,1 px."""
+        """Three shifted fields (sub-pixel included) register within 0.1 px."""
         shifts = [(0.0, 0.0), (3.4, -2.6), (-5.0, 7.25)]
         paths = [
             save_gray16(self.directory / f"s{i}.png", star_field(dy=dy, dx=dx, seed=i))
@@ -134,7 +134,7 @@ class StackTests(unittest.TestCase):
         for (dy, dx), (est_dy, est_dx) in zip(shifts[1:], processor.registration_shifts[1:]):
             self.assertAlmostEqual(est_dy, -dy, delta=0.1)
             self.assertAlmostEqual(est_dx, -dx, delta=0.1)
-        # le pic des étoiles reste net : la somme recalée est plus piquée que la somme brute
+        # the star peak stays sharp: the registered sum is more peaked than the raw sum
         unregistered = Image().load_stack(paths, register=False)
         self.assertGreater(float(stacked[20:-20, 20:-20].max()), float(unregistered[20:-20, 20:-20].max()))
 
@@ -143,7 +143,7 @@ class StackTests(unittest.TestCase):
         b = save_gray16(self.directory / "b.png", np.random.default_rng(2).normal(2000, 50, (120, 160)))
         with self.assertLogs("image_processing", "WARNING") as logs:
             Image().load_stack([a, b])
-        self.assertTrue(any("peu fiable" in line for line in logs.output))
+        self.assertTrue(any("Unreliable registration" in line for line in logs.output))
 
     def test_phase_correlation_snr_is_high_for_real_pairs(self) -> None:
         snr = _phase_correlation_shift(star_field(seed=1), star_field(dy=2.0, dx=3.0, seed=2))[2]
@@ -159,7 +159,7 @@ class StackTests(unittest.TestCase):
         self.assertTrue(np.isfinite(result).all())
 
     def _fits(self, data: np.ndarray) -> Path:
-        """FITS 32 bits flottants minimal."""
+        """Minimal 32-bit float FITS."""
         header = {"SIMPLE": "T", "BITPIX": "-32", "NAXIS": "2",
                   "NAXIS1": str(data.shape[1]), "NAXIS2": str(data.shape[0])}
         cards = [f"{key:<8}= {value:>20}".ljust(80) for key, value in header.items()] + ["END".ljust(80)]
@@ -171,12 +171,12 @@ class StackTests(unittest.TestCase):
 
 
 class BandAndParameterTests(unittest.TestCase):
-    """Épaisseur des bandes et nouveaux paramètres."""
+    """Band thickness and new parameters."""
 
     def test_strip_rows_supports_even_and_odd_thickness(self) -> None:
         self.assertEqual(strip_rows(100, 40, 10), (35, 45))
-        self.assertEqual(strip_rows(100, 40, 5), (38, 43))  # centrée sur la rangée 40
-        self.assertEqual(strip_rows(100, 2, 10), (0, 7))  # bornée par le bord de l'image
+        self.assertEqual(strip_rows(100, 40, 5), (38, 43))  # centered on row 40
+        self.assertEqual(strip_rows(100, 2, 10), (0, 7))  # clipped by the image edge
 
     def test_new_parameters_have_defaults_and_old_files_still_load(self) -> None:
         parameters = AppParameters.from_mapping({"focal_mm": 85, "line_size": 2})

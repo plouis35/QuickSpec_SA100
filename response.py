@@ -1,10 +1,10 @@
-"""Réponse instrumentale : calcul à partir d'une étoile de référence, stockage et application.
+"""Instrumental response: computation from a reference star, storage and application.
 
-Principe : réponse(λ) = spectre mesuré de l'étoile / spectre de référence connu (MILES, CALSPEC…),
-la référence étant d'abord lissée à la résolution de l'instrument. Le rapport est ajusté par un
-polynôme de bas degré (en ignorant les raies de Balmer et les bandes telluriques) pour que la
-réponse soit lisse et n'injecte aucune raie de l'étoile de référence dans les autres spectres.
-Chaque spectre extrait est ensuite divisé par cette réponse.
+Principle: response(λ) = measured star spectrum / known reference spectrum (MILES, CALSPEC…),
+the reference first being smoothed to the instrument's resolution. The ratio is fitted with a
+low-degree polynomial (ignoring the Balmer lines and the telluric bands) so that the response
+is smooth and injects no line of the reference star into the other spectra.
+Each extracted spectrum is then divided by this response.
 """
 
 from __future__ import annotations
@@ -23,10 +23,10 @@ logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
 
 BALMER_LINES_A = (3835.4, 3889.1, 3970.1, 4101.7, 4340.5, 4861.3, 6562.8)
-# Bandes telluriques (O2 B, H2O, O2 A), exclues de l'ajustement : (λ min, λ max) en Å.
+# Telluric bands (O2 B, H2O, O2 A), excluded from the fit: (λ min, λ max) in Å.
 TELLURIC_BANDS_A = ((6860.0, 6930.0), (7160.0, 7340.0), (7590.0, 7700.0))
-MIN_RESPONSE_FRACTION = 0.05  # en dessous, la réponse est jugée inutilisable (division instable)
-# Le DAT que nous écrivons passe en premier ; les autres formats sont acceptés s'ils existent.
+MIN_RESPONSE_FRACTION = 0.05  # below this, the response is deemed unusable (unstable division)
+# The DAT we write comes first; the other formats are accepted if they exist.
 RESPONSE_EXTENSIONS = TEXT_EXTENSIONS + FITS_EXTENSIONS
 
 Response = tuple[NDArray[np.float64], NDArray[np.float64]]
@@ -34,20 +34,20 @@ Response = tuple[NDArray[np.float64], NDArray[np.float64]]
 
 @dataclass(frozen=True)
 class ResponseFit:
-    """Réponse calculée et indicateurs de qualité de l'ajustement."""
+    """Computed response and fit quality indicators."""
 
     wavelengths: NDArray[np.float64]
-    response: NDArray[np.float64]  # normalisée à une médiane de 1
+    response: NDArray[np.float64]  # normalized to a median of 1
     points_used: int
-    rms_percent: float  # dispersion du rapport mesuré/référence autour du polynôme
+    rms_percent: float  # scatter of the measured/reference ratio around the polynomial
 
 
 def smooth_reference(
     wavelengths: NDArray[np.float64], flux: NDArray[np.float64], fwhm_angstrom: float
 ) -> NDArray[np.float64]:
-    """Dégrade la référence à la résolution de l'instrument (gaussienne de largeur à mi-hauteur donnée).
+    """Degrade the reference to the instrument's resolution (Gaussian of given full width at half maximum).
 
-    Les valeurs nulles ou négatives (zones sans données) sont ignorées ; la sortie y vaut 0.
+    Zero or negative values (areas without data) are ignored; the output is 0 there.
     """
     step = float(np.median(np.diff(wavelengths)))
     valid = flux > 0
@@ -60,7 +60,7 @@ def smooth_reference(
 
 
 def _excluded(wavelengths: NDArray[np.float64], line_half_width: float) -> NDArray[np.bool_]:
-    """Longueurs d'onde à ignorer : raies de Balmer (± demi-largeur) et bandes telluriques."""
+    """Wavelengths to ignore: Balmer lines (± half-width) and telluric bands."""
     excluded = np.zeros(wavelengths.shape, dtype=bool)
     for line in BALMER_LINES_A:
         excluded |= np.abs(wavelengths - line) <= line_half_width
@@ -70,7 +70,7 @@ def _excluded(wavelengths: NDArray[np.float64], line_half_width: float) -> NDArr
 
 
 def _longest_run(mask: NDArray[np.bool_]) -> slice:
-    """Plus longue suite de valeurs vraies consécutives."""
+    """Longest run of consecutive true values."""
     best = (0, 0)
     start = None
     for index, value in enumerate(np.append(mask, False)):
@@ -95,34 +95,34 @@ def compute_response(
     lambda_min: float,
     lambda_max: float,
 ) -> ResponseFit:
-    """Calcule la réponse instrumentale (flux mesuré / référence) ajustée par un polynôme.
+    """Compute the instrumental response (measured flux / reference) fitted with a polynomial.
 
     Args:
-        measured_wavelengths: Longueurs d'onde (Å) du spectre extrait de l'étoile de référence.
-        measured_flux: Flux de ce spectre (non corrigé).
-        reference_wavelengths: Longueurs d'onde (Å) du spectre de référence connu.
-        reference_flux: Flux de référence.
-        degree: Degré du polynôme.
-        smooth_px: Résolution de l'instrument en pixels du spectre mesuré (largeur à mi-hauteur
-            de la gaussienne appliquée à la référence).
-        line_half_width: Demi-largeur (Å) masquée autour de chaque raie de Balmer.
-        lambda_min: Début de la fenêtre utile (Å).
-        lambda_max: Fin de la fenêtre utile (Å).
+        measured_wavelengths: Wavelengths (Å) of the spectrum extracted from the reference star.
+        measured_flux: Flux of that spectrum (uncorrected).
+        reference_wavelengths: Wavelengths (Å) of the known reference spectrum.
+        reference_flux: Reference flux.
+        degree: Polynomial degree.
+        smooth_px: Instrument resolution in pixels of the measured spectrum (full width at half
+            maximum of the Gaussian applied to the reference).
+        line_half_width: Half-width (Å) masked around each Balmer line.
+        lambda_min: Start of the useful window (Å).
+        lambda_max: End of the useful window (Å).
 
     Raises:
-        ValueError: Si le recouvrement des deux spectres est insuffisant pour l'ajustement.
+        ValueError: If the overlap of the two spectra is insufficient for the fit.
     """
     wl = np.asarray(measured_wavelengths, dtype=np.float64)
     flux = np.asarray(measured_flux, dtype=np.float64)
     window = (wl >= lambda_min) & (wl <= lambda_max) & np.isfinite(flux) & (flux > 0)
     if window.sum() < degree + 5:
-        raise ValueError("Spectre mesuré trop court (ou vide) dans la fenêtre de longueurs d'onde.")
+        raise ValueError("Measured spectrum too short (or empty) within the wavelength window.")
 
     dispersion = float(np.median(np.abs(np.diff(wl[window]))))
     fwhm = smooth_px * dispersion
     logger.info(
-        "Réponse : dispersion %.2f Å/px, référence lissée à %.1f px = %.1f Å (FWHM), degré %d, "
-        "masque ±%.0f Å autour des raies de Balmer",
+        "Response: dispersion %.2f Å/px, reference smoothed to %.1f px = %.1f Å (FWHM), degree %d, "
+        "mask ±%.0f Å around the Balmer lines",
         dispersion, smooth_px, fwhm, degree, line_half_width,
     )
     smooth_ref = smooth_reference(
@@ -136,8 +136,8 @@ def compute_response(
     good = window & ref_ok & ~_excluded(wl, line_half_width)
     if good.sum() < degree + 5:
         raise ValueError(
-            f"Recouvrement insuffisant avec la référence ({int(good.sum())} points utilisables, "
-            f"{degree + 5} nécessaires)."
+            f"Insufficient overlap with the reference ({int(good.sum())} usable points, "
+            f"{degree + 5} needed)."
         )
     ratio = flux[good] / ref_on_grid[good]
     poly = np.polynomial.Polynomial.fit(wl[good], ratio, degree)
@@ -151,51 +151,51 @@ def compute_response(
     run = _longest_run(usable)
     out_wl, response = out_wl[run], response[run]
     if out_wl.size < 10:
-        raise ValueError("La réponse ajustée est négative ou nulle presque partout : baisse le degré.")
+        raise ValueError("The fitted response is negative or zero almost everywhere: lower the degree.")
     if run.stop - run.start < usable.size:
         logger.warning(
-            "Réponse tronquée à %.0f–%.0f Å (au-delà, elle tombe sous %d %% de son maximum)",
+            "Response truncated to %.0f–%.0f Å (beyond that, it falls below %d %% of its maximum)",
             out_wl[0], out_wl[-1], int(MIN_RESPONSE_FRACTION * 100),
         )
     response = response / np.median(response)
     logger.info(
-        "Réponse calculée : %d points d'ajustement, λ %.0f–%.0f Å, dispersion du rapport "
-        "autour du polynôme %.1f %%",
+        "Response computed: %d fit points, λ %.0f–%.0f Å, scatter of the ratio "
+        "around the polynomial %.1f %%",
         int(good.sum()), out_wl[0], out_wl[-1], rms,
     )
     if rms > 10:
         logger.warning(
-            "Le rapport mesuré/référence s'écarte de %.0f %% du polynôme : étoile de référence "
-            "mal choisie, mal identifiée, ou degré trop bas ?", rms,
+            "The measured/reference ratio deviates by %.0f %% from the polynomial: reference star "
+            "poorly chosen, misidentified, or degree too low?", rms,
         )
     return ResponseFit(out_wl, response, int(good.sum()), rms)
 
 
 def save_response(directory: Path, name: str, fit: ResponseFit) -> Path:
-    """Enregistre la réponse en ``<directory>/<name>.dat`` (deux colonnes λ en Å, réponse)."""
+    """Save the response to ``<directory>/<name>.dat`` (two columns: λ in Å, response)."""
     path = directory / f"{name}.dat"
     write_spectrum(
         path, fit.wavelengths, fit.response,
-        comment=f"QuickSpec master_response (flux mesuré / référence, médiane = 1)\n"
-        f"points d'ajustement : {fit.points_used} ; dispersion autour du polynôme : {fit.rms_percent:.1f} %",
+        comment=f"QuickSpec master_response (measured flux / reference, median = 1)\n"
+        f"fit points: {fit.points_used}; scatter around the polynomial: {fit.rms_percent:.1f} %",
     )
     return path
 
 
 def load_response(directory: Path, name: str) -> Response | None:
-    """Charge la réponse ``name`` (avec ou sans extension) ; ``None`` si absente ou illisible."""
+    """Load the response ``name`` (with or without extension); ``None`` if missing or unreadable."""
     candidates = [directory / name] + [directory / f"{name}{ext}" for ext in RESPONSE_EXTENSIONS]
     path = next((c for c in candidates if c.suffix.lower() in RESPONSE_EXTENSIONS and c.is_file()), None)
     if path is None:
-        logger.info("Pas de réponse instrumentale (%s absent de %s) : spectre non corrigé", name, directory)
+        logger.info("No instrumental response (%s missing from %s): spectrum not corrected", name, directory)
         return None
     try:
         wavelengths, response = read_spectrum(path)
     except ValueError as exc:
-        logger.warning("Réponse instrumentale illisible (%s) : %s", path.name, exc)
+        logger.warning("Unreadable instrumental response (%s): %s", path.name, exc)
         return None
     if not np.all(response > 0):
-        logger.warning("Réponse instrumentale %s invalide (valeurs ≤ 0) : ignorée", path.name)
+        logger.warning("Invalid instrumental response %s (values ≤ 0): ignored", path.name)
         return None
     return wavelengths, response
 
@@ -203,17 +203,17 @@ def load_response(directory: Path, name: str) -> Response | None:
 def apply_response(
     wavelengths: NDArray[np.float64], flux: NDArray[np.float64], response: Response
 ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
-    """Divise le flux par la réponse ; les points hors de la plage de la réponse sont retirés."""
+    """Divide the flux by the response; points outside the response's range are removed."""
     response_wl, response_values = response
     inside = (wavelengths >= response_wl[0]) & (wavelengths <= response_wl[-1])
     if not inside.any():
-        raise ValueError("Aucune longueur d'onde du spectre dans la plage de la réponse instrumentale.")
+        raise ValueError("No spectrum wavelength within the instrumental response range.")
     dropped = int((~inside).sum())
     if dropped:
         logger.warning(
-            "%d point(s) hors de la plage de la réponse (%.0f–%.0f Å) retiré(s) du spectre",
+            "%d point(s) outside the response range (%.0f–%.0f Å) removed from the spectrum",
             dropped, response_wl[0], response_wl[-1],
         )
     values = np.interp(wavelengths[inside], response_wl, response_values)
-    logger.info("Spectre divisé par la réponse instrumentale (%d points)", int(inside.sum()))
+    logger.info("Spectrum divided by the instrumental response (%d points)", int(inside.sum()))
     return wavelengths[inside], flux[inside] / values

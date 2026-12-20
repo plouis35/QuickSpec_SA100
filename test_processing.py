@@ -75,8 +75,8 @@ class ImageProcessingTests(unittest.TestCase):
 
         registered_sum = processor.register()
 
-        # le décalage est estimé à ~0,01 px près (fenêtre de Hann sur 32×32 px) ; sur un bord
-        # franc à 200 l'interpolation bilinéaire laisse donc jusqu'à ~4 d'écart (2 %)
+        # the shift is estimated within ~0.01 px (Hann window over 32×32 px); on a sharp
+        # edge at 200, bilinear interpolation therefore leaves up to ~4 of difference (2 %)
         np.testing.assert_allclose(
             registered_sum,
             reference.astype(np.float32) * 2,

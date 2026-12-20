@@ -1,4 +1,4 @@
-"""Tests de la lecture de spectres 1D et de la réponse instrumentale."""
+"""Tests for reading 1D spectra and for the instrumental response."""
 
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -32,7 +32,7 @@ def write_fits_1d(path: Path, flux: np.ndarray, crval: float, cdelt: float, extr
 
 
 def reference_star(step=0.9):
-    """Continuum bleuté avec raies de Balmer larges : une étoile de type A simplifiée."""
+    """Bluish continuum with broad Balmer lines: a simplified A-type star."""
     wl = np.arange(3500.0, 7430.0, step)
     flux = (wl / 5500.0) ** -2.0
     for line, depth in ((4101.7, 0.4), (4340.5, 0.4), (4861.3, 0.5), (6562.8, 0.5)):

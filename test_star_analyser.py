@@ -1,4 +1,4 @@
-"""Tests du mode Star Analyser : formule de dispersion, binning et affinage de l'ordre zéro."""
+"""Tests for Star Analyser mode: dispersion formula, binning and zero-order refinement."""
 
 import unittest
 
@@ -17,7 +17,7 @@ def gaussian_star(shape=(60, 80), x=40.3, y=30.7, sigma=1.5, noise=0.5, seed=0):
 
 class WavelengthTests(unittest.TestCase):
     def test_halpha_position_sa200_canon6d_binned(self):
-        # d=5000 nm, f=50 mm, pixel 6.54 µm × 2 : Hα (6563 Å) vers 506 px de l'ordre zéro.
+        # d=5000 nm, f=50 mm, pixel 6.54 µm × 2: Hα (6563 Å) about 506 px from the zero order.
         x_px = np.array([506.0])
         wl = star_analyser_wavelengths(x_px, 5000.0, 50.0, 13.08)[0]
         self.assertAlmostEqual(wl, 6563.0, delta=15.0)

@@ -1,4 +1,4 @@
-"""Lecture et écriture de spectres 1D : FITS (CRVAL1/CDELT1) ou texte DAT/CSV à deux colonnes."""
+"""Reading and writing 1D spectra: FITS (CRVAL1/CDELT1) or two-column DAT/CSV text."""
 
 from __future__ import annotations
 
@@ -15,20 +15,20 @@ logger.setLevel(logging.INFO)
 
 FITS_EXTENSIONS = (".fits", ".fit", ".fts")
 TEXT_EXTENSIONS = (".dat", ".txt", ".csv")
-# Extensions (sans point) proposées par le sélecteur de fichiers.
+# Extensions (without dot) offered by the file picker.
 SPECTRUM_EXTENSIONS = [e.lstrip(".") for e in TEXT_EXTENSIONS + FITS_EXTENSIONS]
 
 SpectrumData = tuple[NDArray[np.float64], NDArray[np.float64]]
 
 
 def read_spectrum(path: str | Path) -> SpectrumData:
-    """Lit un spectre 1D et renvoie ``(longueurs d'onde en Å, flux)`` triés par longueur d'onde.
+    """Read a 1D spectrum and return ``(wavelengths in Å, flux)`` sorted by wavelength.
 
     Args:
-        path: Fichier FITS 1D (``.fits``/``.fit``/``.fts``) ou texte (``.dat``/``.txt``/``.csv``).
+        path: 1D FITS file (``.fits``/``.fit``/``.fts``) or text file (``.dat``/``.txt``/``.csv``).
 
     Raises:
-        ValueError: Si le fichier est illisible ou contient moins de trois points valides.
+        ValueError: If the file is unreadable or holds fewer than three valid points.
     """
     path = Path(path)
     suffix = path.suffix.lower()
@@ -37,36 +37,36 @@ def read_spectrum(path: str | Path) -> SpectrumData:
     elif suffix in TEXT_EXTENSIONS:
         wavelengths, flux = _read_text_spectrum(path)
     else:
-        raise ValueError(f"Format de spectre non reconnu : {path.name}")
+        raise ValueError(f"Unrecognized spectrum format: {path.name}")
 
     valid = np.isfinite(wavelengths) & np.isfinite(flux)
     wavelengths, flux = wavelengths[valid], flux[valid]
     if wavelengths.size < 3:
-        raise ValueError(f"Moins de trois points valides dans {path.name}")
+        raise ValueError(f"Fewer than three valid points in {path.name}")
     order = np.argsort(wavelengths, kind="stable")
     wavelengths, flux = wavelengths[order], flux[order]
     logger.info(
-        "Spectre lu : %s — %d points, λ %.1f–%.1f Å, flux min=%.4g max=%.4g",
+        "Spectrum read: %s — %d points, λ %.1f–%.1f Å, flux min=%.4g max=%.4g",
         path.name, wavelengths.size, wavelengths[0], wavelengths[-1], flux.min(), flux.max(),
     )
     return wavelengths, flux
 
 
 def write_spectrum(path: str | Path, wavelengths: NDArray, flux: NDArray, comment: str = "") -> None:
-    """Écrit un spectre en texte (colonnes « λ (Å)  flux »), lisible par ``read_spectrum``."""
+    """Write a spectrum as text (columns "λ (Å)  flux"), readable by ``read_spectrum``."""
     path = Path(path)
     lines = [f"# {line}" for line in comment.splitlines()] + ["# wavelength_A flux"]
     lines += [f"{w:.4f} {f:.6e}" for w, f in zip(wavelengths, flux)]
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    logger.info("Spectre écrit : %s (%d points)", path, len(wavelengths))
+    logger.info("Spectrum written: %s (%d points)", path, len(wavelengths))
 
 
 def _read_text_spectrum(path: Path) -> SpectrumData:
-    """Deux premières colonnes numériques ; en-têtes et commentaires ignorés."""
+    """First two numeric columns; headers and comments are skipped."""
     try:
         text = path.read_text(encoding="utf-8", errors="replace")
     except OSError as exc:
-        raise ValueError(f"Lecture impossible de {path.name} : {exc}") from exc
+        raise ValueError(f"Cannot read {path.name}: {exc}") from exc
     rows: list[tuple[float, float]] = []
     skipped = 0
     for line in text.splitlines():
@@ -79,15 +79,15 @@ def _read_text_spectrum(path: Path) -> SpectrumData:
         except (ValueError, IndexError):
             skipped += 1
     if skipped:
-        logger.info("%s : %d ligne(s) non numérique(s) ignorée(s)", path.name, skipped)
+        logger.info("%s: %d non-numeric line(s) skipped", path.name, skipped)
     if not rows:
-        raise ValueError(f"Aucune colonne numérique lisible dans {path.name}")
+        raise ValueError(f"No readable numeric column in {path.name}")
     data = np.array(rows, dtype=np.float64)
     return _to_angstrom(data[:, 0], "", path), data[:, 1]
 
 
 def _read_fits_spectrum(path: Path) -> SpectrumData:
-    """FITS 1D : λ = CRVAL1 + (i + 1 − CRPIX1) · CDELT1 (ou CD1_1)."""
+    """1D FITS: λ = CRVAL1 + (i + 1 − CRPIX1) · CDELT1 (or CD1_1)."""
     try:
         with open(path, "rb") as source:
             header = _read_fits_header(source, path)
@@ -99,20 +99,20 @@ def _read_fits_spectrum(path: Path) -> SpectrumData:
             naxis = _fits_integer(header, "NAXIS", path)
             count = _fits_integer(header, "NAXIS1", path)
             if naxis not in (1, 2) or (naxis == 2 and _fits_integer(header, "NAXIS2", path) != 1):
-                raise ValueError(f"Spectre 1D attendu (NAXIS={naxis}).")
+                raise ValueError(f"1D spectrum expected (NAXIS={naxis}).")
             dtype = _FITS_DTYPES[bitpix]
             payload = source.read(count * dtype.itemsize)
             if len(payload) != count * dtype.itemsize:
-                raise ValueError("Données FITS tronquées.")
+                raise ValueError("Truncated FITS data.")
     except (OSError, UnicodeDecodeError) as exc:
-        raise ValueError(f"Lecture impossible de {path.name} : {exc}") from exc
+        raise ValueError(f"Cannot read {path.name}: {exc}") from exc
 
     flux = np.frombuffer(payload, dtype=dtype, count=count).astype(np.float64)
     flux = flux * _fits_float(header, "BSCALE", 1.0, path) + _fits_float(header, "BZERO", 0.0, path)
 
     step = header.get("CDELT1") or header.get("CD1_1")
     if "CRVAL1" not in header or step is None:
-        raise ValueError(f"{path.name} : CRVAL1 et CDELT1 (ou CD1_1) sont nécessaires à la calibration.")
+        raise ValueError(f"{path.name}: CRVAL1 and CDELT1 (or CD1_1) are required for calibration.")
     crval = _fits_float(header, "CRVAL1", 0.0, path)
     cdelt = _fits_float(header, "CDELT1" if "CDELT1" in header else "CD1_1", 1.0, path)
     crpix = _fits_float(header, "CRPIX1", 1.0, path)
@@ -121,7 +121,7 @@ def _read_fits_spectrum(path: Path) -> SpectrumData:
 
 
 def _to_angstrom(wavelengths: NDArray[np.float64], unit: str, path: Path) -> NDArray[np.float64]:
-    """Convertit en Å d'après l'unité déclarée, sinon d'après l'ordre de grandeur."""
+    """Convert to Å from the declared unit, otherwise from the order of magnitude."""
     unit = unit.strip().lower()
     if unit.startswith(("angstrom", "ang", "å")):
         return wavelengths
@@ -130,7 +130,7 @@ def _to_angstrom(wavelengths: NDArray[np.float64], unit: str, path: Path) -> NDA
     elif unit in ("um", "micron", "microns") or unit.startswith("micro"):
         factor = 1e4
     elif unit:
-        logger.warning("%s : unité « %s » inconnue, supposée en Å", path.name, unit)
+        logger.warning("%s: unknown unit '%s', assumed to be Å", path.name, unit)
         return wavelengths
     else:
         top = float(np.nanmax(np.abs(wavelengths))) if wavelengths.size else 0.0
@@ -141,9 +141,9 @@ def _to_angstrom(wavelengths: NDArray[np.float64], unit: str, path: Path) -> NDA
         else:
             return wavelengths
         logger.warning(
-            "%s : pas d'unité déclarée, longueurs d'onde supposées en %s (×%g → Å)",
+            "%s: no declared unit, wavelengths assumed in %s (×%g → Å)",
             path.name, "µm" if factor == 1e4 else "nm", factor,
         )
         return wavelengths * factor
-    logger.info("%s : unité %s convertie en Å (×%g)", path.name, unit, factor)
+    logger.info("%s: unit %s converted to Å (×%g)", path.name, unit, factor)
     return wavelengths * factor

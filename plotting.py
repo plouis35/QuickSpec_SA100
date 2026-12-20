@@ -1,4 +1,4 @@
-"""Rendu matplotlib du spectre et aperçu PNG de l'image (sans dépendance à Flet)."""
+"""Matplotlib rendering of the spectrum and PNG preview of the image (no Flet dependency)."""
 
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ StageSize: TypeAlias = tuple[float, float]
 WavelengthLimits: TypeAlias = tuple[float, float]
 
 PLOT_DPI = 110
-DEFAULT_PLOT_SIZE: StageSize = (770.0, 440.0)  # 7 x 4 pouces à 110 dpi
+DEFAULT_PLOT_SIZE: StageSize = (770.0, 440.0)  # 7 x 4 inches at 110 dpi
 MIN_PLOT_SIZE: StageSize = (240.0, 160.0)
 MAX_PLOT_SIZE: StageSize = (3000.0, 2000.0)
 
@@ -74,7 +74,7 @@ VALID_LINE_TYPES = {
     "-", "--", "-.", ":", "None", "none", " ", "",
     "solid", "dashed", "dashdot", "dotted",
 }
-# Couleurs approximatives du spectre visible (λ en Å -> RVB).
+# Approximate colors of the visible spectrum (λ in Å -> RGB).
 _COLOR_WAVELENGTHS = np.array([3800, 4400, 4900, 5100, 5800, 6000, 7000, 7500], dtype=np.float64)
 _COLOR_VALUES = np.array(
     [
@@ -96,7 +96,7 @@ _BG = "#000000"
 
 @dataclass(frozen=True)
 class SpectrumTrace:
-    """Un spectre extrait et son identité graphique."""
+    """An extracted spectrum and its plotting style."""
 
     wavelengths: NDArray[np.float64]
     flux: NDArray[np.float32]
@@ -107,17 +107,17 @@ class SpectrumTrace:
 def image_bounds(
     image_shape: tuple[int, int], stage_size: StageSize
 ) -> tuple[float, float, float, float]:
-    """Rectangle occupé par l'image dans une zone d'affichage (ajustement « contain »).
+    """Rectangle covered by the image within a display area ("contain" fit).
 
     Args:
-        image_shape: Dimensions de l'image ``(hauteur, largeur)`` en pixels.
-        stage_size: Dimensions de la zone ``(largeur, hauteur)``.
+        image_shape: Image dimensions ``(height, width)`` in pixels.
+        stage_size: Area dimensions ``(width, height)``.
 
     Returns:
-        ``(gauche, haut, largeur, hauteur)`` du rectangle affiché.
+        ``(left, top, width, height)`` of the displayed rectangle.
 
     Raises:
-        ValueError: Si une dimension n'est pas strictement positive.
+        ValueError: If a dimension is not strictly positive.
     """
     image_height, image_width = image_shape
     stage_width, stage_height = stage_size
@@ -135,10 +135,10 @@ def image_bounds(
 
 
 def display_limits(data: ArrayLike) -> tuple[float, float]:
-    """Bornes d'affichage (percentiles 0,5 et 99,5 %) d'une image.
+    """Display limits (0.5 and 99.5 % percentiles) of an image.
 
     Raises:
-        ValueError: Si l'entrée n'est pas 2D ou ne contient aucun pixel fini.
+        ValueError: If the input is not 2D or contains no finite pixel.
     """
     image = np.asarray(data, dtype=np.float32)
     if image.ndim != 2:
@@ -152,26 +152,26 @@ def display_limits(data: ArrayLike) -> tuple[float, float]:
     return low, high
 
 
-# Curseurs de contraste : position 0–100 → percentile 0–100, avec une échelle dilatée près de
-# 100 % (le spectre est une toute petite fraction des pixels : un curseur linéaire ne
-# permettrait pas de régler finement entre 99 et 100 %). 0 → 0 %, 100 → 100 %.
+# Contrast sliders: position 0–100 → percentile 0–100, with a stretched scale near
+# 100 % (the spectrum is a tiny fraction of the pixels: a linear slider would not
+# allow fine adjustment between 99 and 100 %). 0 → 0 %, 100 → 100 %.
 CUT_EXPONENT = 3.0
 AUTO_CUT_PERCENTILES = (0.5, 99.5)
 CUT_SAMPLE_SIZE = 1_000_000
 
 
 def cut_percentile(position: float) -> float:
-    """Percentile (0–100) correspondant à la position d'un curseur (0–100)."""
+    """Percentile (0–100) matching a slider position (0–100)."""
     return 100.0 * (1.0 - (1.0 - position / 100.0) ** CUT_EXPONENT)
 
 
 def cut_position(percentile: float) -> float:
-    """Position de curseur (0–100) correspondant à un percentile (0–100)."""
+    """Slider position (0–100) matching a percentile (0–100)."""
     return 100.0 * (1.0 - (1.0 - percentile / 100.0) ** (1.0 / CUT_EXPONENT))
 
 
 def cut_sample(data: ArrayLike) -> NDArray[np.float32]:
-    """Échantillon (au plus 1 M pixels finis, tirage reproductible) pour calculer les percentiles vite."""
+    """Sample (at most 1 M finite pixels, reproducible draw) to compute percentiles quickly."""
     image = np.asarray(data, dtype=np.float32)
     finite = image[np.isfinite(image)]
     if finite.size > CUT_SAMPLE_SIZE:
@@ -180,7 +180,7 @@ def cut_sample(data: ArrayLike) -> NDArray[np.float32]:
 
 
 def cut_limits(sample: NDArray[np.float32], low_percentile: float, high_percentile: float) -> tuple[float, float]:
-    """Niveaux noir et blanc pour deux percentiles de l'échantillon (blanc > noir garanti)."""
+    """Black and white levels for two percentiles of the sample (white > black guaranteed)."""
     low, high = (float(v) for v in np.percentile(sample, (low_percentile, high_percentile)))
     if high <= low:
         high = low + 1
@@ -188,15 +188,15 @@ def cut_limits(sample: NDArray[np.float32], low_percentile: float, high_percenti
 
 
 def image_png_data_uri(data: ArrayLike, limits: tuple[float, float] | None = None) -> str:
-    """Aperçu PNG (niveaux de gris) sous forme de data URI.
+    """PNG preview (grayscale) as a data URI.
 
     Args:
-        data: Image 2D ; le tableau n'est pas modifié.
-        limits: Bornes noir/blanc. Par défaut, les percentiles 0,5–99,5 % de
-            ``data`` ; on les impose pour afficher deux images avec le même contraste.
+        data: 2D image; the array is not modified.
+        limits: Black/white levels. By default, the 0.5–99.5 % percentiles of
+            ``data``; pass them to show two images with the same contrast.
 
     Raises:
-        ValueError: Si l'entrée n'est pas 2D ou ne contient aucun pixel fini.
+        ValueError: If the input is not 2D or contains no finite pixel.
     """
     started = time.perf_counter()
     image = np.asarray(data, dtype=np.float32)
@@ -209,9 +209,9 @@ def image_png_data_uri(data: ArrayLike, limits: tuple[float, float] | None = Non
     PillowImage.fromarray(preview.astype(np.uint8)).save(output, format="PNG")
     encoded = base64.b64encode(output.getvalue()).decode("ascii")
     logger.debug(
-        "Aperçu PNG %dx%d : étirement [%.1f, %.1f]%s, %d ko, %.0f ms",
+        "PNG preview %dx%d: stretch [%.1f, %.1f]%s, %d KB, %.0f ms",
         image.shape[1], image.shape[0], low, high,
-        " (imposé)" if limits is not None else "",
+        " (forced)" if limits is not None else "",
         len(encoded) // 1024, (time.perf_counter() - started) * 1000,
     )
     return f"data:image/png;base64,{encoded}"
@@ -220,7 +220,7 @@ def image_png_data_uri(data: ArrayLike, limits: tuple[float, float] | None = Non
 def _visible_spectrum_rgb(
     wavelengths: ArrayLike, intensities: ArrayLike
 ) -> NDArray[np.float64]:
-    """Couleur visible de chaque longueur d'onde, modulée par l'intensité (0 à 1)."""
+    """Visible color of each wavelength, modulated by the intensity (0 to 1)."""
     wl = np.asarray(wavelengths, dtype=np.float64)
     inten = np.asarray(intensities, dtype=np.float64)
     if wl.ndim != 1 or inten.ndim != 1 or wl.size != inten.size:
@@ -241,7 +241,7 @@ def _visible_spectrum_rgb(
 
 
 def _as_1d_pair(x: ArrayLike, y: ArrayLike) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
-    """Convertit (λ, flux) en tableaux 1D de même taille."""
+    """Convert (λ, flux) to 1D arrays of the same size."""
     xv = np.asarray(x, dtype=np.float64)
     yv = np.asarray(y, dtype=np.float64)
     if xv.ndim != 1 or yv.ndim != 1 or xv.size != yv.size:
@@ -250,7 +250,7 @@ def _as_1d_pair(x: ArrayLike, y: ArrayLike) -> tuple[NDArray[np.float64], NDArra
 
 
 def _draw_element_lines(axes) -> int:
-    """Trace les raies H/He/Na/Mg/Ca situées dans la plage visible ; renvoie leur nombre."""
+    """Draw the H/He/Na/Mg/Ca lines within the visible range; return their count."""
     low, high = axes.get_xlim()
     shown = [line for line in ELEMENT_LINES if low <= line[0] <= high]
     for index, (wavelength, label, element) in enumerate(shown):
@@ -270,7 +270,7 @@ def _draw_element_lines(axes) -> int:
 
 
 def _color_band_values(trace: SpectrumTrace | None, low: float, high: float) -> NDArray[np.float64]:
-    """Bande RVB (1024 échantillons) d'une trace entre ``low`` et ``high`` Å."""
+    """RGB band (1024 samples) of a trace between ``low`` and ``high`` Å."""
     grid = np.linspace(low, high, 1024)
     if trace is None:
         return np.zeros((1024, 3))
@@ -280,14 +280,14 @@ def _color_band_values(trace: SpectrumTrace | None, low: float, high: float) -> 
     if not np.any(valid):
         return np.zeros((1024, 3))
     wl, flux = wl[valid], flux[valid]
-    wl, unique = np.unique(wl, return_index=True)  # trié et sans doublon
+    wl, unique = np.unique(wl, return_index=True)  # sorted, without duplicates
     flux = flux[unique]
     sampled = np.interp(grid, wl, flux, left=0.0, right=0.0)
     return _visible_spectrum_rgb(grid, sampled)
 
 
 def _clamp_size(size_px: StageSize) -> StageSize:
-    """Borne la taille du graphe pour éviter les figures minuscules ou énormes."""
+    """Clamp the plot size to avoid tiny or huge figures."""
     return (
         min(max(float(size_px[0]), MIN_PLOT_SIZE[0]), MAX_PLOT_SIZE[0]),
         min(max(float(size_px[1]), MIN_PLOT_SIZE[1]), MAX_PLOT_SIZE[1]),
@@ -299,7 +299,7 @@ def spectrum_png_data_uri(
     flux: ArrayLike | None = None,
     **kwargs,
 ) -> str:
-    """Rendu PNG (data URI) d'un spectre ; mêmes options que `_render_spectrum_plot`."""
+    """PNG rendering (data URI) of a spectrum; same options as `_render_spectrum_plot`."""
     uri, _limits = _render_spectrum_plot(wavelengths, flux, **kwargs)
     return uri
 
@@ -317,26 +317,26 @@ def _render_spectrum_plot(
     size_px: StageSize = DEFAULT_PLOT_SIZE,
     scale: float = 1.0,
 ) -> tuple[str, tuple[float, float]]:
-    """Dessine le graphe et renvoie ``(data URI PNG, (gauche, droite))`` des axes.
+    """Draw the plot and return ``(PNG data URI, (left, right))`` of the axes.
 
     Args:
-        wavelengths: Longueurs d'onde (Å) d'un spectre isolé optionnel.
-        flux: Flux correspondant.
-        line_size: Épaisseur de trait (> 0).
-        line_type: Style de trait matplotlib.
-        traces: Spectres colorés à superposer.
-        x_limits: Plage de longueurs d'onde visible (zoom).
-        show_color_band: Affiche la bande de couleurs sous le graphe.
-        show_element_lines: Marque les raies H/He/Na/Mg/Ca.
-        size_px: Taille d'affichage de l'image en pixels (celle de la zone d'affichage).
-        scale: Facteur de suréchantillonnage : le PNG fait ``size_px × scale`` pixels pour la
-            même mise en page (texte et traits inclus), afin de rester net quand on zoome.
+        wavelengths: Wavelengths (Å) of an optional single spectrum.
+        flux: Matching flux.
+        line_size: Line width (> 0).
+        line_type: Matplotlib line style.
+        traces: Colored spectra to overlay.
+        x_limits: Visible wavelength range (zoom).
+        show_color_band: Show the color band below the plot.
+        show_element_lines: Mark the H/He/Na/Mg/Ca lines.
+        size_px: Display size of the image in pixels (that of the display area).
+        scale: Oversampling factor: the PNG is ``size_px × scale`` pixels for the
+            same layout (text and lines included), so it stays sharp when zoomed.
 
     Returns:
-        Le PNG et les bornes horizontales des axes (fractions de la figure).
+        The PNG and the horizontal limits of the axes (fractions of the figure).
 
     Raises:
-        ValueError: Si un paramètre est invalide.
+        ValueError: If a parameter is invalid.
     """
     started = time.perf_counter()
     if line_size <= 0:
@@ -368,7 +368,7 @@ def _render_spectrum_plot(
     plot_traces = list(traces)
     if wavelengths is not None and flux is not None:
         x_values, y_values = _as_1d_pair(wavelengths, flux)
-        plot_traces.append(SpectrumTrace(x_values, y_values, "#38bdf8", "Spectre"))
+        plot_traces.append(SpectrumTrace(x_values, y_values, "#38bdf8", "Spectrum"))
 
     plotted = 0
     for trace in plot_traces:
@@ -397,7 +397,7 @@ def _render_spectrum_plot(
         )
         color_axes.set_xlim(low, high)
         color_axes.set_yticks([])
-        color_axes.set_xlabel("Longueur d’onde (Å)", color="#e5e7eb")
+        color_axes.set_xlabel("Wavelength (Å)", color="#e5e7eb")
         color_axes.tick_params(axis="x", colors="#d1d5db")
         color_axes.set_facecolor(_BG)
         for spine in color_axes.spines.values():
@@ -409,7 +409,7 @@ def _render_spectrum_plot(
     FigureCanvasAgg(figure).print_png(output)
     encoded = base64.b64encode(output.getvalue()).decode("ascii")
     logger.debug(
-        "Graphe %dx%d px : %d trace(s), xlim=%s, bande couleur=%s, %d raie(s), %.0f ms",
+        "Plot %dx%d px: %d trace(s), xlim=%s, color band=%s, %d line(s), %.0f ms",
         width_px, height_px, plotted, x_limits, show_color_band, marks,
         (time.perf_counter() - started) * 1000,
     )

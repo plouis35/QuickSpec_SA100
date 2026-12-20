@@ -1,4 +1,4 @@
-"""Paramètres utilisateur de QuickSpec SA100 et leur persistance (sans dépendance à Flet)."""
+"""QuickSpec SA100 user parameters and their persistence (no Flet dependency)."""
 
 from __future__ import annotations
 
@@ -16,60 +16,60 @@ logger.setLevel(logging.INFO)
 
 @dataclass(frozen=True)
 class ParamSpec:
-    """Description d'un paramètre : sert à générer le formulaire et à valider les saisies."""
+    """Description of a parameter: used to build the form and to validate inputs."""
 
-    name: str  # champ de AppParameters
-    label: str  # libellé du formulaire
-    kind: type  # int, float ou str
-    widget: str  # nom de l'attribut du contrôle dans l'application
-    error_name: str  # nom utilisé dans les messages d'erreur
-    section: str = ""  # titre affiché au-dessus du champ quand la section change
-    strip: bool = True  # retire les espaces autour d'une saisie texte
+    name: str  # AppParameters field
+    label: str  # form label
+    kind: type  # int, float or str
+    widget: str  # name of the control's attribute in the application
+    error_name: str  # name used in error messages
+    section: str = ""  # title shown above the field when the section changes
+    strip: bool = True  # strip whitespace around a text input
 
 
-# Pour ajouter un paramètre : un champ dans AppParameters + une ligne ici (+ sa règle dans __post_init__).
+# To add a parameter: a field in AppParameters + a line here (+ its rule in __post_init__).
 PARAM_SPECS: tuple[ParamSpec, ...] = (
     ParamSpec("star_analyser", "Star Analyser", int, "star_analyser_radio", "Star Analyser",
-              section="Réseau et optique"),
+              section="Grating and optics"),
     ParamSpec("focal_mm", "Focal (mm)", int, "focal_field", "Focal"),
-    ParamSpec("pixel_size_um", "Pixel_size capteur natif (µm)", float, "pixel_size_field", "Pixel_size"),
+    ParamSpec("pixel_size_um", "Pixel_size native sensor (µm)", float, "pixel_size_field", "Pixel_size"),
     ParamSpec("lambda_min", "lambda_min (Å)", int, "lambda_min_field", "lambda_min",
-              section="Fenêtre en longueur d’onde"),
+              section="Wavelength window"),
     ParamSpec("lambda_max", "lambda_max (Å)", int, "lambda_max_field", "lambda_max"),
-    ParamSpec("centroid_radius", "Affinage de l’ordre zéro : rayon (px, 0 = désactivé)", int,
-              "centroid_radius_field", "centroid_radius", section="Extraction du spectre"),
-    ParamSpec("spectrum_height", "Épaisseur de la bande du spectre (px)", int,
+    ParamSpec("centroid_radius", "Zero-order refinement: radius (px, 0 = disabled)", int,
+              "centroid_radius_field", "centroid_radius", section="Spectrum extraction"),
+    ParamSpec("spectrum_height", "Spectrum band thickness (px)", int,
               "spectrum_height_field", "spectrum_height"),
-    ParamSpec("sky_height", "Épaisseur de la bande du fond de ciel (px)", int,
+    ParamSpec("sky_height", "Sky background band thickness (px)", int,
               "sky_height_field", "sky_height"),
-    ParamSpec("calibration_dir", "Répertoire des masters (vide = dossier de l’image)", str,
-              "calibration_dir_field", "Répertoire des masters",
+    ParamSpec("calibration_dir", "Masters directory (empty = image folder)", str,
+              "calibration_dir_field", "Masters directory",
               section="Corrections offset / dark / flat"),
-    ParamSpec("offset_name", "Master offset (nom, sans extension)", str,
+    ParamSpec("offset_name", "Master offset (name, without extension)", str,
               "offset_name_field", "Master offset"),
-    ParamSpec("dark_name", "Master dark (nom, sans extension)", str,
+    ParamSpec("dark_name", "Master dark (name, without extension)", str,
               "dark_name_field", "Master dark"),
-    ParamSpec("flat_name", "Master flat (nom, sans extension)", str,
+    ParamSpec("flat_name", "Master flat (name, without extension)", str,
               "flat_name_field", "Master flat"),
-    ParamSpec("response_name", "Réponse instrumentale (nom, sans extension ; vide = désactivée)", str,
-              "response_name_field", "Réponse instrumentale", section="Réponse instrumentale"),
-    ParamSpec("response_degree", "Degré du polynôme d’ajustement", int,
-              "response_degree_field", "Degré du polynôme"),
-    ParamSpec("response_smooth_px", "Résolution de l’instrument (px, pour lisser la référence)", float,
-              "response_smooth_px_field", "Résolution de l’instrument"),
-    ParamSpec("response_line_mask", "Demi-largeur masquée autour des raies de Balmer (Å)", int,
-              "response_line_mask_field", "Demi-largeur des raies"),
+    ParamSpec("response_name", "Instrumental response (name, without extension; empty = disabled)", str,
+              "response_name_field", "Instrumental response", section="Instrumental response"),
+    ParamSpec("response_degree", "Fit polynomial degree", int,
+              "response_degree_field", "Polynomial degree"),
+    ParamSpec("response_smooth_px", "Instrument resolution (px, to smooth the reference)", float,
+              "response_smooth_px_field", "Instrument resolution"),
+    ParamSpec("response_line_mask", "Half-width masked around the Balmer lines (Å)", int,
+              "response_line_mask_field", "Line half-width"),
     ParamSpec("line_size", "line_size", int, "line_size_field", "line_size",
-              section="Affichage du spectre"),
+              section="Spectrum display"),
     ParamSpec("line_type", "line_type (ls=...)", str, "line_type_field", "line_type", strip=False),
 )
 
-# Paramètres dont la modification impose de recharger les images (corrections appliquées au chargement).
+# Parameters whose change requires reloading the images (corrections applied at load time).
 CALIBRATION_FIELDS = ("calibration_dir", "offset_name", "dark_name", "flat_name")
 
 
 def _has_type(value: object, kind: type) -> bool:
-    """Vrai si ``value`` est du type attendu (un booléen n'est jamais un nombre)."""
+    """True if ``value`` has the expected type (a boolean is never a number)."""
     if isinstance(value, bool):
         return False
     if kind is float:
@@ -79,7 +79,7 @@ def _has_type(value: object, kind: type) -> bool:
 
 @dataclass(frozen=True)
 class AppParameters:
-    """Paramètres optiques, de longueur d'onde et d'affichage, validés à la création."""
+    """Optical, wavelength and display parameters, validated on creation."""
 
     star_analyser: int = 200
     focal_mm: int = 50
@@ -101,13 +101,13 @@ class AppParameters:
     response_line_mask: int = 60
 
     def __post_init__(self) -> None:
-        """Rejette les types et valeurs invalides."""
+        """Reject invalid types and values."""
         for spec in PARAM_SPECS:
             if not _has_type(getattr(self, spec.name), spec.kind):
                 kind = {int: "an integer", float: "a number", str: "text"}[spec.kind]
                 raise ValueError(f"{spec.error_name} must be {kind}.")
         if self.star_analyser not in (100, 200):
-            raise ValueError("Star Analyser must be 100 or 200 traits/mm.")
+            raise ValueError("Star Analyser must be 100 or 200 lines/mm.")
         if self.focal_mm <= 0:
             raise ValueError("Focal must be an integer greater than zero.")
         if not math.isfinite(self.pixel_size_um) or self.pixel_size_um <= 0:
@@ -123,20 +123,20 @@ class AppParameters:
         if self.spectrum_height <= 0 or self.sky_height <= 0:
             raise ValueError("spectrum_height and sky_height must be integers greater than zero.")
         if not 1 <= self.response_degree <= 12:
-            raise ValueError("Degré du polynôme must be an integer between 1 and 12.")
+            raise ValueError("Polynomial degree must be an integer between 1 and 12.")
         if not math.isfinite(self.response_smooth_px) or self.response_smooth_px < 0:
-            raise ValueError("Résolution de l’instrument must be a finite number, zero or greater.")
+            raise ValueError("Instrument resolution must be a finite number, zero or greater.")
         if self.response_line_mask < 0:
-            raise ValueError("Demi-largeur des raies must be an integer, zero or greater.")
+            raise ValueError("Line half-width must be an integer, zero or greater.")
         if self.line_type not in VALID_LINE_TYPES:
             raise ValueError("line_type must be a supported Matplotlib line style.")
 
     @classmethod
     def from_mapping(cls, values: object) -> AppParameters:
-        """Crée les paramètres depuis un JSON décodé ; les clés absentes prennent leur défaut.
+        """Create the parameters from decoded JSON; missing keys take their default.
 
         Raises:
-            ValueError: Si ``values`` n'est pas un objet JSON ou contient une valeur invalide.
+            ValueError: If ``values`` is not a JSON object or contains an invalid value.
         """
         if not isinstance(values, dict):
             raise ValueError("The saved parameters must be a JSON object.")
@@ -144,7 +144,7 @@ class AppParameters:
         kwargs = {}
         for spec in PARAM_SPECS:
             if spec.name not in values:
-                logger.info("Paramètre « %s » absent du fichier : valeur par défaut", spec.name)
+                logger.info("Parameter '%s' missing from file: default value", spec.name)
                 kwargs[spec.name] = getattr(defaults, spec.name)
             elif _has_type(values[spec.name], spec.kind):
                 kwargs[spec.name] = values[spec.name]
@@ -154,10 +154,10 @@ class AppParameters:
 
     @classmethod
     def from_form(cls, raw: dict[str, str]) -> AppParameters:
-        """Crée les paramètres depuis les textes saisis dans le formulaire.
+        """Create the parameters from the texts entered in the form.
 
         Raises:
-            ValueError: Si un champ est vide, mal formé ou hors limites.
+            ValueError: If a field is empty, malformed or out of range.
         """
         kwargs = {}
         for spec in PARAM_SPECS:
@@ -167,39 +167,39 @@ class AppParameters:
             try:
                 kwargs[spec.name] = spec.kind(text)
             except (TypeError, ValueError, OverflowError) as exc:
-                raise ValueError(f"{spec.error_name} : valeur « {text} » invalide") from exc
+                raise ValueError(f"{spec.error_name}: invalid value '{text}'") from exc
         return cls(**kwargs)
 
 
 def load_parameters(path: Path) -> tuple[AppParameters, str | None]:
-    """Charge les paramètres enregistrés.
+    """Load the saved parameters.
 
     Returns:
-        Les paramètres (par défaut si le fichier est absent ou invalide) et un
-        message d'erreur destiné à l'utilisateur, ou ``None``.
+        The parameters (defaults if the file is missing or invalid) and an
+        error message for the user, or ``None``.
     """
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
-        logger.info("Pas de fichier de paramètres (%s) : valeurs par défaut", path)
+        logger.info("No parameters file (%s): default values", path)
         return AppParameters(), None
     except (OSError, json.JSONDecodeError) as exc:
-        logger.exception("Lecture des paramètres impossible : %s", path)
-        return AppParameters(), f"Impossible de lire les paramètres enregistrés : {exc}"
+        logger.exception("Cannot read parameters: %s", path)
+        return AppParameters(), f"Cannot read the saved parameters: {exc}"
     try:
         parameters = AppParameters.from_mapping(raw)
     except ValueError as exc:
-        logger.exception("Paramètres enregistrés invalides : %s", path)
-        return AppParameters(), f"Paramètres enregistrés invalides : {exc}"
-    logger.info("Paramètres chargés depuis %s : %s", path, parameters)
+        logger.exception("Invalid saved parameters: %s", path)
+        return AppParameters(), f"Invalid saved parameters: {exc}"
+    logger.info("Parameters loaded from %s: %s", path, parameters)
     return parameters, None
 
 
 def save_parameters(path: Path, parameters: AppParameters) -> None:
-    """Écrit les paramètres en JSON de façon atomique.
+    """Write the parameters as JSON atomically.
 
     Raises:
-        OSError: Si le fichier ne peut pas être écrit.
+        OSError: If the file cannot be written.
     """
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(f"{path.name}.tmp")
@@ -208,4 +208,4 @@ def save_parameters(path: Path, parameters: AppParameters) -> None:
         encoding="utf-8",
     )
     temporary.replace(path)
-    logger.info("Paramètres enregistrés dans %s", path)
+    logger.info("Parameters saved to %s", path)

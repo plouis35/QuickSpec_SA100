@@ -210,7 +210,7 @@ class FletImageTests(unittest.TestCase):
         self.assertTrue(render_spectrum.call_args.kwargs["show_element_lines"])
 
     def test_tabs_change_only_by_tap_not_by_swipe(self) -> None:
-        """Pas de TabBarView (balayage) ; une seule page visible, choisie par l'onglet."""
+        """No TabBarView (swipe); a single visible page, chosen by the tab."""
         with TemporaryDirectory() as directory:
             with patch("pathlib.Path.home", return_value=Path(directory)):
                 app = QuickSpecFletApp()
@@ -260,7 +260,7 @@ class FletImageTests(unittest.TestCase):
         """Display logger output in color and clear the Logs tab."""
         app = QuickSpecFletApp()
         app.build(FakePage())
-        app._clear_logs()  # écarte les logs de démarrage
+        app._clear_logs()  # discard the startup logs
 
         with patch.object(app.page, "update"):
             logging.getLogger("image_processing").info("test log entry")
@@ -278,7 +278,7 @@ class FletImageTests(unittest.TestCase):
         """Color log levels and toggle DEBUG visibility."""
         app = QuickSpecFletApp()
         app.build(FakePage())
-        app._clear_logs()  # écarte les logs de démarrage
+        app._clear_logs()  # discard the startup logs
         image_logger = logging.getLogger("image_processing")
         event = ft.ControlEvent(name="on_change", control=app.debug_checkbox)
 
@@ -484,7 +484,7 @@ class FletImageTests(unittest.TestCase):
         )
 
     def test_spectrum_zoom_is_pinch_viewer_without_rerender(self) -> None:
-        """Le zoom est un InteractiveViewer : aucun nouveau rendu matplotlib, reset async."""
+        """The zoom is an InteractiveViewer: no new matplotlib render, async reset."""
         app = QuickSpecFletApp()
         app.build(FakePage())
         self.assertIsInstance(app.spectrum_viewer, ft.InteractiveViewer)
@@ -500,8 +500,25 @@ class FletImageTests(unittest.TestCase):
         reset.assert_awaited_once()
         render.assert_not_called()
 
+    def test_android_picker_is_unfiltered_and_checks_extensions(self) -> None:
+        """On Android, no filter (FITS greyed out otherwise): the extension is checked afterwards."""
+        app = QuickSpecFletApp()
+        page = FakePage()
+        page.platform = ft.PagePlatform.ANDROID
+        app.build(page)
+        picked = [ft.FilePickerFile(id=0, name="m31.FITS", path="/sdcard/m31.FITS", size=1)]
+        with patch.object(app.picker, "pick_files", new_callable=AsyncMock, return_value=picked) as pick:
+            paths = asyncio.run(app._pick_paths("t", ["fits"], multiple=False))
+        self.assertEqual(paths, [Path("/sdcard/m31.FITS")])
+        self.assertEqual(pick.await_args.kwargs["file_type"], ft.FilePickerFileType.ANY)
+        self.assertNotIn("allowed_extensions", pick.await_args.kwargs)
+        picked = [ft.FilePickerFile(id=0, name="note.pdf", path="/sdcard/note.pdf", size=1)]
+        with patch.object(app.picker, "pick_files", new_callable=AsyncMock, return_value=picked):
+            with self.assertRaisesRegex(ValueError, "note.pdf"):
+                asyncio.run(app._pick_paths("t", ["fits"], multiple=False))
+
     def test_spectrum_png_is_rendered_at_double_resolution(self) -> None:
-        """Le PNG fait 2× la zone affichée, qui reste la taille de l'image à l'écran."""
+        """The PNG is 2× the displayed area, which stays the image's on-screen size."""
         app = QuickSpecFletApp()
         app.build(FakePage())
         with patch.object(app.spectrum_image, "update"):
@@ -580,27 +597,27 @@ class FletImageTests(unittest.TestCase):
 
         self.assertIsNotNone(app.spectra_processor.result)
         self.assertGreater(app.spectra_processor.result.flux.size, 0)
-        self.assertEqual(app.tabs.selected_index, 0)  # on reste sur l'image
+        self.assertEqual(app.tabs.selected_index, 0)  # we stay on the image
         self.assertTrue(app.show_rectified)
         self.assertTrue(app.rectified_checkbox.value)
         lines = [c for c in app.image_stack.controls if isinstance(c, ft.Container)]
-        self.assertEqual(len(lines), 4)  # 2 lignes spectre + 2 lignes ciel
+        self.assertEqual(len(lines), 4)  # 2 spectrum lines + 2 sky lines
         self.assertEqual({c.bgcolor for c in lines}, {"#ff2020", "#3b82f6"})
-        self.assertEqual(len(app.image_stack.controls), 5)  # image + 4 lignes, plus de croix
+        self.assertEqual(len(app.image_stack.controls), 5)  # image + 4 lines, no more crosses
 
 
 class DynamicSizeTests(unittest.TestCase):
-    """Vérifie que image et graphe suivent la taille mesurée de leur conteneur."""
+    """Check that the image and the plot follow the measured size of their container."""
 
     def test_spectrum_plot_png_has_requested_size(self) -> None:
-        """Le PNG du graphe a la taille demandée (à un pixel près)."""
+        """The plot PNG has the requested size (within one pixel)."""
         uri, _ = _render_spectrum_plot(size_px=(1100, 600))
         decoded = base64.b64decode(uri.removeprefix("data:image/png;base64,"))
         with PillowImage.open(BytesIO(decoded)) as chart:
             self.assertEqual(chart.size, (1100, 600))
 
     def test_spectrum_size_change_rerenders_once_per_real_change(self) -> None:
-        """Re-rend le graphe à la nouvelle taille, mais pas pour une variation < 2 px."""
+        """Redraw the plot at the new size, but not for a change < 2 px."""
         app = QuickSpecFletApp()
         app.build(FakePage())
 
@@ -615,7 +632,7 @@ class DynamicSizeTests(unittest.TestCase):
         ):
             app._on_spectrum_plot_size_change(event(900, 500))
             app._on_spectrum_plot_size_change(event(900.5, 500.5))
-            app._on_spectrum_plot_size_change(event(0, 0))  # onglet masqué
+            app._on_spectrum_plot_size_change(event(0, 0))  # hidden tab
             app._on_spectrum_plot_size_change(event(1200, 700))
 
         self.assertEqual(render.call_count, 2)
@@ -623,7 +640,7 @@ class DynamicSizeTests(unittest.TestCase):
         self.assertEqual(render.call_args_list[1].kwargs["size_px"], (1200.0, 700.0))
 
     def test_image_stage_follows_measured_size(self) -> None:
-        """La zone image prend la taille mesurée du conteneur, et ignore une taille nulle."""
+        """The image area takes the container's measured size and ignores a zero size."""
         app = QuickSpecFletApp()
         app.build(FakePage())
         with patch.object(app.image_stack, "update"):
@@ -637,21 +654,21 @@ class DynamicSizeTests(unittest.TestCase):
         self.assertEqual((app.image_stack.width, app.image_stack.height), (1000.0, 640.0))
 
     def test_parameters_missing_keys_use_defaults(self) -> None:
-        """Un ancien fichier JSON sans nouvelle clé reste lisible."""
+        """An old JSON file without a new key stays readable."""
         parameters = AppParameters.from_mapping({"focal_mm": 85})
         self.assertEqual(parameters.focal_mm, 85)
         self.assertEqual(parameters.star_analyser, 200)
 
 
 class ContrastTests(unittest.TestCase):
-    """L'image transformée doit avoir le même contraste que l'image d'origine."""
+    """The rectified image must have the same contrast as the original image."""
 
     def test_rectified_preview_uses_original_stretch(self) -> None:
-        """Les coins noirs de la rotation ne doivent pas éclaircir l'aperçu."""
+        """The black rotation corners must not brighten the preview."""
         original = np.full((50, 50), 100.0, dtype=np.float32)
         original[20:30, 20:30] = 400.0
         rectified = original.copy()
-        rectified[:15] = 0.0  # coins vides créés par la rotation
+        rectified[:15] = 0.0  # empty corners created by the rotation
 
         def background_gray(data, limits=None) -> int:
             decoded = base64.b64decode(image_png_data_uri(data, limits).split(",")[1])
@@ -662,12 +679,12 @@ class ContrastTests(unittest.TestCase):
         self.assertEqual(
             background_gray(original), background_gray(rectified, shared)
         )
-        # sans bornes communes, le fond apparaît nettement plus clair
+        # without shared limits, the background looks clearly brighter
         self.assertGreater(background_gray(rectified), background_gray(original) + 20)
 
 
 class MultiImageLoadingTests(unittest.TestCase):
-    """Chargement de plusieurs images avec masters dans l'application."""
+    """Loading several images with masters in the application."""
 
     def setUp(self) -> None:
         from test_stacking import save_gray16, star_field
@@ -709,16 +726,16 @@ class MultiImageLoadingTests(unittest.TestCase):
         self.assertAlmostEqual(processor.registration_shifts[2][1], -5.0, delta=0.15)
         self.assertEqual(self.app.current_image_label, "light0.png (+2)")
         status = self.app.image_status.value
-        self.assertIn("3 images recalées et additionnées", status)
-        self.assertIn("corrections : offset, dark, flat", status)
+        self.assertIn("3 images registered and summed", status)
+        self.assertIn("corrections: offset, dark, flat", status)
 
     def test_missing_master_logs_a_warning_and_load_continues(self) -> None:
         (self.directory / "master_dark.png").unlink()
         with self.assertLogs("calibration", "WARNING") as logs:
             self.app._load_images(self.paths[:1])
-        self.assertTrue(any("Master dark introuvable" in line for line in logs.output))
+        self.assertTrue(any("Master dark not found" in line for line in logs.output))
         self.assertEqual(self.app.image_processor.applied_corrections, ["offset", "flat"])
-        self.assertIn("corrections : offset, flat", self.app.image_status.value)
+        self.assertIn("corrections: offset, flat", self.app.image_status.value)
 
     def test_masters_directory_parameter_overrides_the_image_folder(self) -> None:
         masters = self.directory / "masters"
@@ -726,7 +743,7 @@ class MultiImageLoadingTests(unittest.TestCase):
         for name in ("master_offset.png", "master_dark.png", "master_flat.png"):
             (self.directory / name).rename(masters / name)
         with self.assertLogs("calibration", "WARNING"):
-            self.app._load_images(self.paths[:1])  # masters introuvables à côté de l'image
+            self.app._load_images(self.paths[:1])  # masters not found next to the image
         self.assertEqual(self.app.image_processor.applied_corrections, [])
 
         self.app.parameters = AppParameters(calibration_dir=str(masters))
@@ -736,7 +753,7 @@ class MultiImageLoadingTests(unittest.TestCase):
     def test_changing_a_master_name_reloads_images_and_keeps_the_selection(self) -> None:
         self.app._load_images(self.paths[:1])
         self.app.selection_points[:] = [(50.0, 40.0), (180.0, 40.0), (180.0, 20.0)]
-        self.app.dark_name_field.value = ""  # désactive le dark
+        self.app.dark_name_field.value = ""  # disables the dark
 
         with patch.object(self.app, "_extract_spectrum") as extract:
             self.app._apply_and_save_parameters(ft.ControlEvent(name="on_click", control=None))
@@ -754,7 +771,7 @@ class MultiImageLoadingTests(unittest.TestCase):
 
 
 class ContrastCutsTests(unittest.TestCase):
-    """Curseurs de contraste (noir/blanc en percentiles)."""
+    """Contrast sliders (black/white as percentiles)."""
 
     def test_cut_scale_endpoints_and_inverse(self) -> None:
         from plotting import cut_percentile, cut_position
@@ -763,14 +780,14 @@ class ContrastCutsTests(unittest.TestCase):
         self.assertAlmostEqual(cut_percentile(100), 100.0)
         for percentile in (0.5, 20.0, 50.0, 99.0, 99.5, 99.9):
             self.assertAlmostEqual(cut_percentile(cut_position(percentile)), percentile, places=6)
-        # l'échelle est dilatée près de 100 % : 99–100 % occupe ~14 % de la course
+        # the scale is stretched near 100 %: 99–100 % takes ~14 % of the travel
         self.assertGreater(100 - cut_position(99.0), 10)
 
     def test_cut_limits_are_robust_to_hot_pixels(self) -> None:
         from plotting import cut_limits, cut_sample
 
         image = np.random.default_rng(0).normal(1000, 20, (200, 300)).astype(np.float32)
-        image[10, 10] = 1e6  # pixel chaud
+        image[10, 10] = 1e6  # hot pixel
         low, high = cut_limits(cut_sample(image), 0.5, 99.5)
         self.assertLess(high, 1200)
         self.assertLess(low, high)
@@ -787,10 +804,10 @@ class ContrastCutsTests(unittest.TestCase):
         app = QuickSpecFletApp()
         app.build(FakePage())
         toolbar = app.tab_pages[0].controls[0].controls
-        self.assertEqual(toolbar[0].content, "Ouvrir des images")
-        self.assertEqual(toolbar[1].content, "Sélection des points")
+        self.assertEqual(toolbar[0].content, "Open images")
+        self.assertEqual(toolbar[1].content, "Select points")
         self.assertIn(app.cut_slider, toolbar[2].controls)
-        self.assertIn(app.rectified_checkbox, toolbar[2].controls)  # groupée avec le curseur
+        self.assertIn(app.rectified_checkbox, toolbar[2].controls)  # grouped with the slider
 
     def test_slider_release_recomputes_levels_and_auto_restores_them(self) -> None:
         from plotting import cut_position
@@ -820,7 +837,7 @@ class ContrastCutsTests(unittest.TestCase):
 
 
 class SpectrumFilesAndResponseTests(unittest.TestCase):
-    """Ouverture de spectres 1D, calcul et application de la réponse instrumentale."""
+    """Opening 1D spectra, computing and applying the instrumental response."""
 
     def make_app(self, directory: str) -> QuickSpecFletApp:
         from dataclasses import replace
@@ -842,7 +859,7 @@ class SpectrumFilesAndResponseTests(unittest.TestCase):
                 app.spectrum_normalize_checkbox.value = True
                 shown = app._display_traces()
         self.assertAlmostEqual(float(shown[0].flux.max()), 1.0)
-        self.assertEqual(float(app.spectrum_traces[0].flux.max()), 40.0)  # données intactes
+        self.assertEqual(float(app.spectrum_traces[0].flux.max()), 40.0)  # data unchanged
 
     def test_compute_response_saves_master_and_it_divides_next_spectra(self) -> None:
         from types import SimpleNamespace
@@ -867,7 +884,7 @@ class SpectrumFilesAndResponseTests(unittest.TestCase):
                 wl, flux, corrected = app._apply_instrument_response(grid, measured)
         self.assertTrue(corrected)
         self.assertLess(wl.size, grid.size + 1)
-        # le spectre de l'étoile de référence, corrigé, perd la forme de la réponse de l'instrument
+        # the reference star's spectrum, once corrected, loses the shape of the instrument response
         raw_swing = measured.max() / measured.min()
         self.assertLess(flux.max() / flux.min(), raw_swing)
 

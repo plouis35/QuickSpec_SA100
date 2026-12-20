@@ -122,7 +122,7 @@ class Spectra:
             raise ValueError("SA100 processing requires a 2D image at least 10x10.")
 
         logger.info(
-            "Extraction : image %d × %d px (min=%.1f médiane=%.1f max=%.1f)",
+            "Extraction: image %d × %d px (min=%.1f median=%.1f max=%.1f)",
             data.shape[1], data.shape[0],
             float(np.nanmin(data)), float(np.nanmedian(data)), float(np.nanmax(data)),
         )
@@ -130,7 +130,7 @@ class Spectra:
         x1, y1 = _point(dispersion_point, "dispersion point")
         xs, ys = _point(sky_point, "sky point")
         logger.info(
-            "Points choisis : ordre 0=(%.1f, %.1f)  trace=(%.1f, %.1f)  ciel=(%.1f, %.1f)",
+            "Selected points: order 0=(%.1f, %.1f)  trace=(%.1f, %.1f)  sky=(%.1f, %.1f)",
             x0, y0, x1, y1, xs, ys,
         )
         angle = compute_angle(x0, y0, x1, y1)
@@ -142,11 +142,11 @@ class Spectra:
         x0_rotated, y0_rotated = rotate_point(x0, y0, center_x, center_y, angle)
         xs_rotated, sky_y_rotated = rotate_point(xs, ys, center_x, center_y, angle)
         logger.info(
-            "Image tournée de %.2f° (angle de la trace) autour de (%.1f, %.1f) : ordre 0 → (%.1f, %.1f), "
-            "ciel → y=%.1f",
+            "Image rotated by %.2f° (trace angle) around (%.1f, %.1f): order 0 → (%.1f, %.1f), "
+            "sky → y=%.1f",
             angle, center_x, center_y, x0_rotated, y0_rotated, sky_y_rotated,
         )
-        logger.debug("Point de ciel après rotation : x=%.1f (non utilisé)", xs_rotated)
+        logger.debug("Sky point after rotation: x=%.1f (unused)", xs_rotated)
 
         spectrum_strip, sky_strip = crop_spectrum(
             rectified,
@@ -165,21 +165,21 @@ class Spectra:
         raw_flux = spectrum_1d - sky_1d * sky_scale
         flux = np.clip(raw_flux, 0.0, None)
         logger.info(
-            "Flux : somme de %d ligne(s) moins ciel (%d ligne(s), facteur %.3f) ; "
-            "%d valeur(s) négative(s) ramenée(s) à 0 ; max=%.1f médiane=%.1f",
+            "Flux: sum of %d row(s) minus sky (%d row(s), factor %.3f); "
+            "%d negative value(s) clamped to 0; max=%.1f median=%.1f",
             spectrum_strip.shape[0], sky_strip.shape[0], sky_scale,
             int(np.count_nonzero(raw_flux < 0)), float(flux.max()), float(np.median(flux)),
         )
 
         x_start = int(round(x0_rotated))
-        # Distance de chaque colonne à l'ordre zéro (sous-pixel : le centroïde n'est pas entier).
+        # Distance of each column to the zero order (sub-pixel: the centroid is not an integer).
         offsets = x_start + np.arange(flux.size, dtype=np.float64) - x0_rotated - self.order_zero_offset_px
         wavelengths = star_analyser_wavelengths(
             offsets, self.grating_period_nm, self.focal_mm, self.pixel_size_um * self.binning
         )
         keep = (wavelengths > self.lambda_min) & (wavelengths < self.lambda_max)
         logger.info(
-            "Fenêtre λ ]%.0f, %.0f[ Å : %d pixel(s) conservé(s) sur %d (λ calculées %.0f à %.0f Å)",
+            "λ window ]%.0f, %.0f[ Å: %d of %d pixel(s) kept (computed λ %.0f to %.0f Å)",
             self.lambda_min, self.lambda_max, int(np.count_nonzero(keep)), flux.size,
             float(wavelengths[0]), float(wavelengths[-1]),
         )
@@ -204,7 +204,7 @@ class Spectra:
             x_start=x_start,
         )
         logger.info(
-            "Spectre extrait : %d échantillons, %.3f Å/px, λ %.0f–%.0f Å",
+            "Spectrum extracted: %d samples, %.3f Å/px, λ %.0f–%.0f Å",
             self.result.flux.size, dispersion,
             float(self.result.wavelengths[0]), float(self.result.wavelengths[-1]),
         )
@@ -247,7 +247,7 @@ def compute_angle(x0: float, y0: float, x1: float, y1: float) -> float:
     if x0 == x1 and y0 == y1:
         raise ValueError("Order zero and dispersion point must be different.")
     angle = math.degrees(math.atan2(y1 - y0, x1 - x0))
-    logger.info("Angle de la trace : %.2f° (de l'ordre 0 vers le 2e point)", angle)
+    logger.info("Trace angle: %.2f° (from order 0 to the 2nd point)", angle)
     return angle
 
 
@@ -325,17 +325,17 @@ def crop_spectrum(
     spectrum_low, spectrum_high = strip_rows(height, y0_rotated, spectrum_height)
     sky_low, sky_high = strip_rows(height, sky_y_rotated, sky_height)
     logger.info(
-        "Bandes (image tournée) : spectre y=[%d, %d[ (épaisseur %d, centre %d), "
-        "ciel y=[%d, %d[ (épaisseur %d, centre %d), départ x=%d",
+        "Bands (rotated image): spectrum y=[%d, %d[ (thickness %d, center %d), "
+        "sky y=[%d, %d[ (thickness %d, center %d), start x=%d",
         spectrum_low, spectrum_high, spectrum_height, round(y0_rotated),
         sky_low, sky_high, sky_height, round(sky_y_rotated), x_start,
     )
     if spectrum_high - spectrum_low < spectrum_height:
-        logger.warning("Bande du spectre tronquée par le bord de l'image")
+        logger.warning("Spectrum band truncated by the image edge")
     if sky_high - sky_low < sky_height:
-        logger.warning("Bande de ciel tronquée par le bord de l'image")
+        logger.warning("Sky band truncated by the image edge")
     if spectrum_low < sky_high and sky_low < spectrum_high:
-        logger.warning("Les bandes spectre et ciel se chevauchent : le ciel contient du signal")
+        logger.warning("Spectrum and sky bands overlap: the sky contains signal")
 
     return (
         image[spectrum_low:spectrum_high, x_start:].copy(),
@@ -371,8 +371,8 @@ def star_analyser_wavelengths(
     x_mm = np.asarray(offsets_px, dtype=np.float64) * (pixel_pitch_um / 1000.0)
     wavelengths = grating_period_nm * np.sin(np.arctan2(x_mm, focal_mm)) * 10.0
     logger.info(
-        "Calibration : d=%.0f nm, f=%.1f mm, pixel image %.2f µm → %.3f Å/px à l'origine, "
-        "%.3f Å/px au bout (λ %.0f–%.0f Å)",
+        "Calibration: d=%.0f nm, f=%.1f mm, image pixel %.2f µm → %.3f Å/px at the origin, "
+        "%.3f Å/px at the end (λ %.0f–%.0f Å)",
         grating_period_nm, focal_mm, pixel_pitch_um,
         grating_period_nm * (pixel_pitch_um / 1000.0) / focal_mm * 10.0,
         float(np.mean(np.diff(wavelengths))) if wavelengths.size > 1 else 0.0,
@@ -401,7 +401,7 @@ def refine_centroid(
         The refined ``(x, y)``, or the input position if there is no usable signal.
     """
     if radius <= 0:
-        logger.debug("Affinage du centroïde désactivé (rayon 0)")
+        logger.debug("Centroid refinement disabled (radius 0)")
         return x, y
     height, width = image.shape
     cx, cy = x, y
@@ -410,7 +410,7 @@ def refine_centroid(
         y_low, y_high = max(0, int(round(cy)) - radius), min(height, int(round(cy)) + radius + 1)
         window = image[y_low:y_high, x_low:x_high].astype(np.float64)
         if window.size == 0 or not np.isfinite(window).all():
-            logger.warning("Affinage impossible en (%.1f, %.1f) : fenêtre vide ou non finie", x, y)
+            logger.warning("Cannot refine at (%.1f, %.1f): empty or non-finite window", x, y)
             return x, y
         background = float(np.median(window))
         sigma = 1.4826 * float(np.median(np.abs(window - background)))
@@ -418,8 +418,8 @@ def refine_centroid(
         total = float(weights.sum())
         if total <= 0:
             logger.warning(
-                "Affinage impossible en (%.1f, %.1f) : aucun signal au-dessus du fond "
-                "dans une fenêtre de ±%d px", x, y, radius,
+                "Cannot refine at (%.1f, %.1f): no signal above background "
+                "within a ±%d px window", x, y, radius,
             )
             return x, y
         ys, xs = np.mgrid[y_low:y_high, x_low:x_high]
@@ -430,13 +430,13 @@ def refine_centroid(
             break
     shift = math.hypot(cx - x, cy - y)
     logger.info(
-        "Ordre zéro affiné au centroïde : clic (%.1f, %.1f) → (%.2f, %.2f), décalage %.2f px "
-        "(fenêtre ±%d px, %d itération(s))",
+        "Zero order refined to centroid: click (%.1f, %.1f) → (%.2f, %.2f), shift %.2f px "
+        "(window ±%d px, %d iteration(s))",
         x, y, cx, cy, shift, radius, step + 1,
     )
     if shift > 0.75 * radius:
         logger.warning(
-            "L'ordre zéro a été déplacé de %.1f px (> 75 %% du rayon %d) : étoile mal centrée sur le clic ?",
+            "Zero order moved by %.1f px (> 75 %% of radius %d): star poorly centered on the click?",
             shift, radius,
         )
     return cx, cy
@@ -456,7 +456,7 @@ def _rotate_image(
         Rotated float32 image with the same shape as the input.
     """
     height, width = image.shape
-    logger.debug("Rotation bilinéaire %.2f° par blocs de %d lignes", angle_degrees, block_rows)
+    logger.debug("Bilinear rotation %.2f° in blocks of %d rows", angle_degrees, block_rows)
     center_x = (width - 1) / 2.0
     center_y = (height - 1) / 2.0
     radians = math.radians(angle_degrees)

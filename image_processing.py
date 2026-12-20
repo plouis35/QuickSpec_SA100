@@ -17,11 +17,11 @@ logger.setLevel(logging.INFO)
 ImageArray: TypeAlias = NDArray[np.float32]
 MasterFrame: TypeAlias = ArrayLike | str | Path
 CombineMode: TypeAlias = Literal["sum", "mean"]
-Shift: TypeAlias = tuple[float, float]  # (décalage vertical, décalage horizontal) en pixels
+Shift: TypeAlias = tuple[float, float]  # (vertical shift, horizontal shift) in pixels
 
-# Rapport signal/bruit du pic de corrélation de phase, (pic - médiane) / écart-type, en
-# dessous duquel le recalage est jugé douteux. Mesuré : 5 à 8 pour des images sans rapport
-# (quelle que soit leur taille), 12 à 45 pour de vraies paires, même très bruitées.
+# Signal-to-noise ratio of the phase-correlation peak, (peak - median) / std, below
+# which the registration is deemed doubtful. Measured: 5 to 8 for unrelated images
+# (whatever their size), 12 to 45 for real pairs, even very noisy ones.
 REGISTRATION_MIN_SNR = 10.0
 
 
@@ -38,9 +38,9 @@ class Image:
         self.frames: list[ImageArray] = []
         self.raw_data: ImageArray | None = None
         self.data: ImageArray | None = None
-        self.applied_corrections: list[str] = []  # masters réellement appliqués
-        self.registration_shifts: list[Shift] = []  # décalage de chaque image vs la première
-        self.binning: int = 1  # 2 si les pixels ont été sommés 2×2 à la lecture (JPEG, couleur)
+        self.applied_corrections: list[str] = []  # masters actually applied
+        self.registration_shifts: list[Shift] = []  # shift of each frame vs the first one
+        self.binning: int = 1  # 2 if pixels were summed 2×2 while reading (JPEG, color)
 
     def load_stack(
         self,
@@ -75,19 +75,19 @@ class Image:
         if not paths:
             raise ValueError("Select at least one image.")
         logger.info(
-            "Chargement de %d image(s) : %s", len(paths), ", ".join(Path(p).name for p in paths)
+            "Loading %d image(s): %s", len(paths), ", ".join(Path(p).name for p in paths)
         )
 
         first, self.binning = read_image_binned(paths[0])
         if self.binning > 1:
-            logger.info("Pixels sommés %d×%d à la lecture (JPEG/couleur)", self.binning, self.binning)
+            logger.info("Pixels summed %d×%d while reading (JPEG/color)", self.binning, self.binning)
         masters = self._usable_masters(first.shape, offset=offset, dark=dark, flat=flat)
         self.applied_corrections = [name for name, value in masters.items() if value is not None]
         skipped = [name for name, value in masters.items() if value is None]
         logger.info(
-            "Corrections : %s ; non appliquées : %s",
-            ", ".join(self.applied_corrections) or "aucune",
-            ", ".join(skipped) or "aucune",
+            "Corrections: %s; not applied: %s",
+            ", ".join(self.applied_corrections) or "none",
+            ", ".join(skipped) or "none",
         )
         flat_fit = _normalized_flat(masters["flat"]) if masters["flat"] is not None else None
 
@@ -98,12 +98,12 @@ class Image:
             frame = first if index == 0 else read_image(path)
             if frame.shape != first.shape:
                 raise ValueError(
-                    f"{Path(path).name} : {frame.shape[1]} × {frame.shape[0]} px, "
-                    f"attendu {first.shape[1]} × {first.shape[0]} (comme la première image)."
+                    f"{Path(path).name}: {frame.shape[1]} × {frame.shape[0]} px, "
+                    f"expected {first.shape[1]} × {first.shape[0]} (like the first image)."
                 )
             frame = _sanitize(calibrate_frame(frame, masters["offset"], masters["dark"], flat_fit))
             logger.info(
-                "Image %d/%d %s : médiane=%.1f max=%.1f après correction",
+                "Image %d/%d %s: median=%.1f max=%.1f after correction",
                 index + 1, len(paths), Path(path).name, float(np.median(frame)), float(frame.max()),
             )
             if index == 0:
@@ -111,12 +111,12 @@ class Image:
             elif register:
                 dy, dx, snr = _phase_correlation_shift(reference, frame)
                 logger.info(
-                    "Recalage de %s sur la première image : dy=%+.2f dx=%+.2f px (pic à %.0f σ)",
+                    "Registering %s on the first image: dy=%+.2f dx=%+.2f px (peak at %.0f σ)",
                     Path(path).name, dy, dx, snr,
                 )
                 if snr < REGISTRATION_MIN_SNR:
                     logger.warning(
-                        "Recalage de %s peu fiable (pic à %.1f σ < %.0f σ) : images trop différentes ?",
+                        "Unreliable registration of %s (peak at %.1f σ < %.0f σ): images too different?",
                         Path(path).name, snr, REGISTRATION_MIN_SNR,
                     )
                 self.registration_shifts.append((dy, dx))
@@ -130,8 +130,8 @@ class Image:
         self.raw_data = total
         self.data = total.copy()
         logger.info(
-            "Somme de %d image(s) %s : médiane=%.1f max=%.1f",
-            len(paths), "recalées" if register and len(paths) > 1 else "",
+            "Sum of %d %simage(s): median=%.1f max=%.1f",
+            len(paths), "registered " if register and len(paths) > 1 else "",
             float(np.median(total)), float(total.max()),
         )
         return self.data.copy()
@@ -148,8 +148,8 @@ class Image:
             array = read_image(master) if isinstance(master, (str, Path)) else np.asarray(master, np.float32)
             if array.ndim != 2 or array.shape != shape:
                 logger.warning(
-                    "Master %s ignoré : %s au lieu de %d × %d "
-                    "(format différent ? JPEG/TIFF sont binnés 2×2 à la lecture)",
+                    "Master %s ignored: %s instead of %d × %d "
+                    "(different format? JPEG/TIFF are binned 2×2 while reading)",
                     name, "dimensions " + " × ".join(str(n) for n in reversed(array.shape)),
                     shape[1], shape[0],
                 )
@@ -195,7 +195,7 @@ class Image:
         self.frames = frames
         self.raw_data = combined
         self.data = combined.copy()
-        logger.info("Chargé %d image(s), forme=%s", len(frames), shape)
+        logger.info("Loaded %d image(s), shape=%s", len(frames), shape)
         return combined.copy()
 
     def reduce(
@@ -231,7 +231,7 @@ class Image:
         flat_fit = _normalized_flat(arrays["flat"]) if arrays["flat"] is not None else None
         reduced = calibrate_frame(self.raw_data, arrays["offset"], arrays["dark"], flat_fit)
         self.data = reduced
-        logger.info("Réduction de l'image terminée")
+        logger.info("Image reduction done")
         return reduced
 
     def register(self, reference_index: int = 0) -> ImageArray:
@@ -262,7 +262,7 @@ class Image:
                 registered.append(frame.copy())
                 continue
             dy, dx, snr = _phase_correlation_shift(reference, frame)
-            logger.info("Recalage de l'image %d : dy=%+.2f dx=%+.2f px (pic à %.0f σ)", index, dy, dx, snr)
+            logger.info("Registering image %d: dy=%+.2f dx=%+.2f px (peak at %.0f σ)", index, dy, dx, snr)
             registered.append(_shift_image(frame, (dy, dx)))
 
         self.frames = registered
@@ -340,7 +340,7 @@ def _sanitize(frame: ImageArray) -> ImageArray:
     bad = ~np.isfinite(frame)
     count = int(np.count_nonzero(bad))
     if count:
-        logger.warning("%d pixel(s) non finis remplacés par 0", count)
+        logger.warning("%d non-finite pixel(s) replaced by 0", count)
         frame = np.where(bad, np.float32(0), frame)
     return frame
 

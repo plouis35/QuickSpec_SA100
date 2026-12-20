@@ -1,5 +1,6 @@
+#flet build apk --arch arm64-v8a
 flet>=1.0.5,<2
-matplotlib==3.10.9
-numpy==2.4.6
-Pillow==12.3.0
-scipy==1.18.0
+matplotlib>=3.10.9
+numpy>=2.4.6
+Pillow>=12.3.0
+scipy>=1.18.0
